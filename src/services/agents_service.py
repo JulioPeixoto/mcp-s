@@ -12,5 +12,12 @@ class AgentsService:
         except Exception as e:
             return f"Erro ao processar mensagem: {str(e)}"
 
+    async def invoke_stream(self, messages: str):
+        try:
+            async for chunk in self.workflow.route_and_invoke_stream(messages):
+                yield chunk
+        except Exception as e:
+            yield f"Erro ao processar mensagem: {str(e)}"
+
 
 agents_service = AgentsService()
