@@ -1,10 +1,10 @@
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 from src.agents.model import Model
 from src.agents.math_agent import MathAgent
 from src.agents.user_agent import UserAgent
 from src.agents.mcp_tools.mcp_client import MCPClient
-from src.agents.prompts import CLASSIFICATION_PROMPT
+from src.agents.prompts import CLASSIFICATION_PROMPT, SYSTEM_INSTRUCTIONS
 
 
 class WorkflowManager:
@@ -56,3 +56,33 @@ class WorkflowManager:
 
         else:
             return "Não consigo responder"
+
+    async def route_and_invoke_stream(self, user_text: str):
+        intent = await self._classify_intent(user_text)
+
+        if intent == "MATH":
+            if not self.math_agent.graph:
+                await self.build_math_graph()
+            system_message = SystemMessage(
+                content="Você é um agente de matemática. Use apenas as ferramentas de matemática disponíveis."
+            )
+            inputs = {"messages": [system_message, {"role": "user", "content": user_text}]}
+            async for msg, _ in self.math_agent.graph.astream(inputs, stream_mode="messages"):
+                if getattr(msg, "content", None):
+                    yield msg.content
+
+        elif intent == "USER":
+            if not self.user_agent.graph:
+                await self.build_users_graph()
+            inputs = {
+                "messages": [
+                    SystemMessage(content=SYSTEM_INSTRUCTIONS),
+                    HumanMessage(content=user_text)
+                ]
+            }
+            async for msg, _ in self.user_agent.graph.astream(inputs, stream_mode="messages"):
+                if getattr(msg, "content", None):
+                    yield msg.content
+
+        else:
+            yield "Não consigo responder"
